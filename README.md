@@ -111,6 +111,13 @@ Vaja lisaks: Node.js, Cloudflare konto.
 
 Ilma `AUTH_USER`/`AUTH_PASS` saladusteta ei lase leht kedagi sisse.
 
+## Azure'i demo (valikuline)
+
+Azure'i käitusvariant salvestab Container Apps Jobs abil ainult saate ajal; privaatne
+veebiliides ja ajastaja töötavad Azure Functions Flex Consumptionis ning failid on
+Azure Blob Storage'is. Kohalik ja Cloudflare R2 variant jäävad muutmata.
+Paigaldus, kulud, piirangud ja testimine: [Azure'i juhend](deploy/azure/README.md).
+
 ## Taustateenuse juhtimine
 
 | Käsk | |

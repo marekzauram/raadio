@@ -13,6 +13,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlparse
 
+from time_utils import local_timezone
+
 PUBLIC_DIR = Path(__file__).resolve().parent.parent / "web" / "public"
 STATIONS_FILE = Path(__file__).resolve().parent.parent / "web" / "stations.json"
 LIVE_STALE_S = 10 * 60
@@ -31,7 +33,7 @@ def parse_ts(s):
 
 
 def tallinn_day(iso):
-    return parse_ts(iso).astimezone().date().isoformat()
+    return parse_ts(iso).astimezone(local_timezone()).date().isoformat()
 
 
 # --- config.json normaliseerimine (sama mis web/functions/api/config.js) ----------------
@@ -141,7 +143,7 @@ def build_feed(recs, base, token, slug, name=None):
     out = []
     for r in items:
         st = parse_ts(r["start"])
-        t = ((r["show"] + " · ") if allf else "") + st.astimezone().strftime("%d.%m.%Y %H:%M")
+        t = ((r["show"] + " · ") if allf else "") + st.astimezone(local_timezone()).strftime("%d.%m.%Y %H:%M")
         if (r.get("parts") or 0) > 1:
             t += f" · osa {r['part']}/{r['parts']}"
         if r.get("incomplete"):

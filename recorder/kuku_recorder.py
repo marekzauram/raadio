@@ -27,6 +27,7 @@ from pathlib import Path
 import certifi
 
 from storage import make_storage
+from time_utils import local_timezone
 
 STATIONS_FILE = Path(__file__).resolve().parent.parent / "web" / "stations.json"
 KUKU_SCHEDULE_URL = "https://ams.postimees.ee/api/schedule?domain=kuku.pleier.ee&start={start}&end={end}"
@@ -338,7 +339,8 @@ def description_updates(metas, episodes, now):
 def expand_timers(timers, now):
     """Taimer {id, station, name, days:[0..6], start:"HH:MM", end:"HH:MM"} -> episoodid (eile..+2 p)."""
     out = []
-    today = now.astimezone().date()
+    tz = local_timezone()
+    today = now.astimezone(tz).date()
     for t in timers:
         if not t.get("enabled", True):
             continue
@@ -350,8 +352,8 @@ def expand_timers(timers, now):
             day = today + timedelta(days=off)
             if day.weekday() not in t.get("days", []):
                 continue
-            start = datetime(day.year, day.month, day.day, sh, sm).astimezone()
-            end = datetime(day.year, day.month, day.day, eh, em).astimezone()
+            start = datetime(day.year, day.month, day.day, sh, sm, tzinfo=tz).astimezone(tz)
+            end = datetime(day.year, day.month, day.day, eh, em, tzinfo=tz).astimezone(tz)
             if end <= start:
                 end += timedelta(days=1)  # üle südaöö
             out.append({
@@ -365,7 +367,7 @@ def expand_timers(timers, now):
 
 
 def hhmm(t):
-    t = t.astimezone()
+    t = t.astimezone(local_timezone())
     return f"{t:%H}" if t.minute == 0 else f"{t:%H:%M}"
 
 
@@ -455,19 +457,20 @@ def setup_log_file(path):
 
 
 class Recorder:
-    def __init__(self):
+    def __init__(self, env=None, store=None, state_dir=None):
         global KUKU_SCHEDULE_URL
         global FFMPEG
-        env = load_env(CRED_FILE)
+        env = load_env(CRED_FILE) if env is None else env
         FFMPEG = env.get("FFMPEG") or FFMPEG
         self.stations = {st["id"]: st for st in json.loads(STATIONS_FILE.read_text(encoding="utf-8"))}
         if env.get("KUKU_STREAM_URL"):
             self.stations["kuku"]["stream"] = env["KUKU_STREAM_URL"]
         KUKU_SCHEDULE_URL = env.get("KUKU_SCHEDULE_URL") or KUKU_SCHEDULE_URL
         self.env = env
-        self.store = make_storage(env)
-        STATE_DIR.mkdir(parents=True, exist_ok=True)
-        self.done_file = STATE_DIR / "done.json"
+        self.store = make_storage(env) if store is None else store
+        state_dir = STATE_DIR if state_dir is None else Path(state_dir)
+        state_dir.mkdir(parents=True, exist_ok=True)
+        self.done_file = state_dir / "done.json"
         self.done = set(json.loads(self.done_file.read_text(encoding="utf-8"))) if self.done_file.exists() else set()
         self.active = {}  # key -> info dict
         self.lock = threading.Lock()
@@ -560,14 +563,14 @@ class Recorder:
                 yield ep
 
     # --- salvestamine -----------------------------------------------------
-    def record(self, key, ep):
+    def record(self, key, ep, *, cleanup=True):
         start, end = parse_ts(ep["start"]), parse_ts(ep["end"])
         stop_at = end + ep.get("_post", POST_ROLL)
         show = ep["show"]
         station = self.stations[ep["station"]]
         tmp = Path(tempfile.mkdtemp(prefix="kuku-"))
         parts = []
-        name = f"{start.astimezone():%Y-%m-%d_%H%M}_{station['id']}_{slugify(show['name'])}"
+        name = f"{start.astimezone(local_timezone()):%Y-%m-%d_%H%M}_{station['id']}_{slugify(show['name'])}"
         base = f"rec/{name}"
         live_base = f"live/{name}"
 
@@ -615,7 +618,7 @@ class Recorder:
         last_live = time.time()
         try:
             self.salvage(live_base)  # sama osa eelmine katkenud katse, kui on
-            log(f"START {ep['title']} ({start.astimezone():%H:%M}–{end.astimezone():%H:%M})")
+            log(f"START {ep['title']} ({start.astimezone(local_timezone()):%H:%M}–{end.astimezone(local_timezone()):%H:%M})")
             n = 0
             while True:
                 remaining = (stop_at - datetime.now(timezone.utc)).total_seconds()
@@ -695,11 +698,14 @@ class Recorder:
             self.store.put_file(out, meta["key"])
             self.put_json(base + ".json", meta)
             log(f"VALMIS {meta['key']} ({meta['size'] // 1024} KB, {duration // 60} min)")
-            self.cleanup()
+            if cleanup:
+                self.cleanup()
+            return True
         except Exception as e:
             self.last_error = f"{ep['title']}: {e}"
             log("VIGA", self.last_error)
             traceback.print_exc()
+            return False
         finally:
             try:
                 self.store.delete([live_base + ".mp3", live_base + ".json"])
@@ -763,7 +769,7 @@ class Recorder:
             # episood = saate üks saatepäev (nt Vikerhommik 05:30–09:00 + 09:15–10:05 on üks)
             episodes = {}  # (show_id, kohalik kuupäev) -> [meta]
             for m in metas:
-                day = parse_ts(m.get("episode_start", m["start"])).astimezone().date().isoformat()
+                day = parse_ts(m.get("episode_start", m["start"])).astimezone(local_timezone()).date().isoformat()
                 episodes.setdefault((norm_id(m.get("show_id")), day), []).append(m)
 
             # 🔒 lukustatud saatepäev ei kustu ega loe „keep N“ arvestusse
@@ -801,8 +807,10 @@ class Recorder:
                 self.put_json(m["key"][:-4] + ".json", m)
                 log(f"kirjeldus uuendatud: {m['key']}")
             self.cleanup_at = now
+            return True
         except Exception as e:
             log("koristuse viga:", e)
+            return False
         finally:
             self.cleanup_lock.release()
 

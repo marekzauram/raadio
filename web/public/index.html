@@ -713,7 +713,7 @@ function usageSection() {
   const total = Object.values(byShow).reduce((a, g) => a + g.size, 0);
   const rows = Object.entries(byShow).sort((a, b) => b[1].size - a[1].size);
   const usageHtml = `<div class="usage">
-    <div class="total">${fmtSize(total)} <span>${recordings.length} salvestust${storageKind === "r2" ? ` · R2 tasuta 10 GB-st ${(total / FREE * 100).toFixed(1)}%` : " · arvuti kettal"}</span></div>
+    <div class="total">${fmtSize(total)} <span>${recordings.length} salvestust${storageKind === "r2" ? ` · R2 tasuta 10 GB-st ${(total / FREE * 100).toFixed(1)}%` : storageKind === "azure" ? " · Azure Blobis" : " · arvuti kettal"}</span></div>
     ${storageKind === "r2" ? `<div class="bar"><i style="width:${Math.min(100, total / FREE * 100)}%"></i></div>` : ""}
     ${rows.length ? `<table>${rows.map(([name, g]) => `<tr><td>${esc(name)}</td>
       <td class="n">${g.n} × · ${g.dur < 3600 ? Math.round(g.dur / 60) + " min" : Math.round(g.dur / 360) / 10 + " h"}</td><td class="n">${fmtSize(g.size)}</td></tr>`).join("")}</table>` : ""}

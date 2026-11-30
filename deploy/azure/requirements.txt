@@ -1,0 +1,2 @@
+-r ../../recorder/requirements-azure.txt
+azure-functions>=1.21,<2

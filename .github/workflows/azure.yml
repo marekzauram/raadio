@@ -1,0 +1,33 @@
+name: Azure demo
+
+on:
+  pull_request:
+    paths:
+      - "recorder/**"
+      - "deploy/azure/**"
+      - "web/**"
+      - ".github/workflows/azure.yml"
+  push:
+    branches: [main, "feat/azure-demo"]
+    paths:
+      - "recorder/**"
+      - "deploy/azure/**"
+      - "web/**"
+      - ".github/workflows/azure.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install -r deploy/azure/requirements.txt
+      - run: python recorder/tests/test_core.py && python recorder/tests/test_azure.py
+      - run: az bicep build --file deploy/azure/main.bicep --stdout > /dev/null
+      - run: docker build -f deploy/azure/Dockerfile -t raadio-azure-test .
